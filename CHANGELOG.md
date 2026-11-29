@@ -5,6 +5,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.1] — 2026-11-29
+
+### Fixed
+- **Benchmark default is now automatic per portfolio:** BIST100 for Turkish equity portfolios, **MSCI ACWI** (new
+  benchmark, iShares ACWI) for all others. Comparing US/European portfolios with BIST100 overstated their selection
+  skill (e.g. "selection beats the benchmark" fell from 100 % to 34 % with the right benchmark). `benchmark=auto` is
+  the default for detail, analysis, leaderboard and the all-portfolio analysis; items report the benchmark used.
+
 ## [0.7.0] — 2026-11-29
 
 ### Added
@@ -121,7 +129,8 @@ All notable changes to this project are documented here. The format follows
 - 24 portfolio models on skfolio, Riskfolio-Lib and PyPortfolioOpt behind one interface.
 - Walk-forward backtests, CLI (`list`, `weights`, `backtest`), Streamlit UI, CI.
 
-[Unreleased]: https://github.com/ozanbayhan/portfolio-models/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/ozanbayhan/portfolio-models/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/ozanbayhan/portfolio-models/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/ozanbayhan/portfolio-models/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/ozanbayhan/portfolio-models/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/ozanbayhan/portfolio-models/compare/v0.5.0...v0.6.0
