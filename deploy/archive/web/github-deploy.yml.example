@@ -1,0 +1,34 @@
+# Lovable'dan gelen her değişiklikte siteyi archive.example.com sunucusunda yeniden derler.
+# Sunucu tarafı: /home/ubuntu/bin/deploy-portfolio-web.sh (bu anahtar yalnızca o betiği çalıştırabilir).
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and deploy on the server
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 600 /dev/null ~/deploy_key
+          printf '%s\n' "$KEY" > ~/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/known_hosts
+          git archive --format=tar.gz HEAD | ssh -i ~/deploy_key -o IdentitiesOnly=yes \
+            -o UserKnownHostsFile=~/known_hosts -o StrictHostKeyChecking=yes ${{ secrets.DEPLOY_TARGET }}
+      - name: Check the live site
+        run: |
+          sleep 3
+          curl -sf -o /dev/null https://archive.example.com/
+          curl -sf -o /dev/null https://archive.example.com/api/health

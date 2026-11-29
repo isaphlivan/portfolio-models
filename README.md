@@ -55,7 +55,7 @@ and inflation-adjusted comparisons against BIST100, USD and gold.
 | 📧 **Weekly email summary** | Opt-in Monday digest of value, weekly change and stale fund prices |
 | 🌐 **Three languages** | Türkçe, English, Deutsch — UI, commentary, model guide and emails |
 | 👥 **Multi-user or single-user** | Google sign-in with per-user isolation, or zero-config local mode |
-| 🏛️ **Model portfolios** | Track brokers' and banks' published model portfolios from any country side by side, with dated revisions and daily performance |
+| 🏛️ **Model portfolios** | Track brokers' and banks' published model portfolios from any country side by side, with dated revisions, daily performance, rankings (Sharpe, alpha, hit rate, consistency) and an optimisation analysis against 8 models incl. Black-Litterman — public archive at [portfolio.orbitcashflow.com](https://portfolio.orbitcashflow.com) |
 | 🤖 **AI assistant (MCP)** | Connect Claude, ChatGPT or Cursor: ask about your portfolio, add trades, run optimisations in plain language |
 | 🐳 **Self-hosting** | One-line `uvx`, Docker image, Docker Compose with Postgres and email scheduler |
 

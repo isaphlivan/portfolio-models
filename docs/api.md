@@ -8,6 +8,9 @@ portfolio-models api --port 8770 --data-dir ~/.portfolio-models      # http://12
 docker run -d -p 127.0.0.1:8770:8770 -v pm-data:/data ghcr.io/ozanbayhan/portfolio-models api
 ```
 
+How the public instance is hosted (API and website behind nginx, automatic website deploys) is described in
+[`deploy/archive/`](https://github.com/ozanbayhan/portfolio-models/tree/main/deploy/archive).
+
 It reads the model portfolios of the archive user (`PM_ARCHIVE_USER`, default the local-mode user) from the same
 database as the web app and the [MCP server](ai-assistants.md); add and update them there. With no portfolios saved
 it returns three examples with made-up firm names and `"example": true`.
