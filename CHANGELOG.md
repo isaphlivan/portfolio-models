@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `/api/sitemap.xml` (also served as `/sitemap.xml`): every public page and model portfolio in TR/EN/DE with
+  hreflang alternates, for search engines.
+
 ## [0.7.1] — 2026-11-29
 
 ### Fixed

@@ -621,6 +621,39 @@ def lab_black_litterman(body: dict) -> dict:
             "result": lab.black_litterman(returns, body.get("views") or [], float(body.get("tau", 0.05)))}
 
 
+# --- Site haritası (arama motorları) -----------------------------------------------------------------
+
+PUBLIC_PAGES = ["", "siralama", "model-analizi", "optimizasyon", "kiyasla", "yontem"]
+SITE_LANGS = ("tr", "en", "de")
+
+
+def sitemap_xml(a: Archive, base: str | None = None) -> str:
+    """Herkese açık sayfalar ve her portföyün sayfası; her biri TR/EN/DE sürümleriyle (hreflang)."""
+    from xml.sax.saxutils import escape
+
+    base = (base or os.environ.get("PM_PUBLIC_URL", "https://portfolio.orbitcashflow.com")).rstrip("/")
+    entries = [(p, None) for p in PUBLIC_PAGES]
+    for slug, name in sorted(a.slugs.items()):
+        entries.append((f"portfoy/{slug}", a.configs[name]["revisions"][-1]["date"]))
+    out = ['<?xml version="1.0" encoding="UTF-8"?>',
+           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">']
+    for path, updated in entries:
+        url = f"{base}/{path}"
+        last = max(filter(None, [updated, a.price_date])) if (updated or a.price_date) else None
+        for lang in SITE_LANGS:
+            out.append("  <url>")
+            out.append(f"    <loc>{escape(url if lang == 'tr' else f'{url}?lang={lang}')}</loc>")
+            if last:
+                out.append(f"    <lastmod>{last}</lastmod>")
+            for alt in SITE_LANGS:
+                href = url if alt == "tr" else f"{url}?lang={alt}"
+                out.append(f'    <xhtml:link rel="alternate" hreflang="{alt}" href="{escape(href)}"/>')
+            out.append(f'    <xhtml:link rel="alternate" hreflang="x-default" href="{escape(url)}"/>')
+            out.append("  </url>")
+    out.append("</urlset>")
+    return "\n".join(out) + "\n"
+
+
 # --- Starlette uygulaması ---------------------------------------------------------------------------------
 
 
@@ -847,6 +880,17 @@ def create_app(archive: Archive | None = None, background: bool = True):
         _refresh_soon()
         return {"hidden": bool(body.get("hidden", True)), "slug": body.get("slug")}
 
+    def sitemap(request: Request):
+        from starlette.responses import Response
+
+        try:
+            arc.ensure()
+            body = arc.cached(("sitemap",), lambda: sitemap_xml(arc))
+        except Exception:  # noqa: BLE001
+            log.exception("sitemap error")
+            return Response("error", status_code=500)
+        return Response(body, media_type="application/xml", headers={"Cache-Control": "public, max-age=3600"})
+
     def health(request: Request):
         return JSONResponse(clean({"ok": True, "version": app_version, "data_version": arc.version} | arc.base()))
 
@@ -863,6 +907,7 @@ def create_app(archive: Archive | None = None, background: bool = True):
     routes = [
         Route("/", index), Route("/api", index), Route("/api/health", health),
         Route("/api/meta", endpoint(meta)),
+        Route("/api/sitemap.xml", sitemap), Route("/sitemap.xml", sitemap),
         Route("/api/portfolios", endpoint(portfolios)),
         Route("/api/leaderboard", endpoint(leaderboard)),
         Route("/api/compare", endpoint(compare)),

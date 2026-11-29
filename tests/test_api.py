@@ -156,3 +156,15 @@ def test_auto_benchmark(client):
     assert {i["benchmark"] for i in ov["items"]} == {"MSCI ACWI"}
     assert {i["benchmark"] for i in client.get("/api/leaderboard").json()["items"]} == {"MSCI ACWI"}
     assert client.get("/api/meta").json()["benchmarks"][0]["key"] == "auto"
+
+
+def test_sitemap(client):
+    r = client.get("/api/sitemap.xml")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/xml")
+    x = r.text
+    assert "<loc>https://portfolio.orbitcashflow.com/portfoy/acme-global-etf</loc>" in x
+    assert "https://portfolio.orbitcashflow.com/model-analizi?lang=de" in x
+    assert 'hreflang="x-default"' in x and "portfoylerim" not in x and "profil" not in x
+    assert x.count("<url>") == (6 + 2) * 3  # 6 sayfa + 2 portföy, 3 dil
+    import xml.dom.minidom
+    xml.dom.minidom.parseString(x)  # geçerli XML
