@@ -5,6 +5,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.3] — 2026-11-29
+
+### Fixed
+- `uv.lock` updated to the package version; the 0.7.2 Docker image and CI could not build (`uv sync --locked`).
+  0.7.3 ships the same code as 0.7.2.
+
 ## [0.7.2] — 2026-11-29
 
 ### Added
@@ -140,7 +146,8 @@ All notable changes to this project are documented here. The format follows
 - 24 portfolio models on skfolio, Riskfolio-Lib and PyPortfolioOpt behind one interface.
 - Walk-forward backtests, CLI (`list`, `weights`, `backtest`), Streamlit UI, CI.
 
-[Unreleased]: https://github.com/ozanbayhan/portfolio-models/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/ozanbayhan/portfolio-models/compare/v0.7.3...HEAD
+[0.7.3]: https://github.com/ozanbayhan/portfolio-models/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/ozanbayhan/portfolio-models/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/ozanbayhan/portfolio-models/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/ozanbayhan/portfolio-models/compare/v0.6.1...v0.7.0
