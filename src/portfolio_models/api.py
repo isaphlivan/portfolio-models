@@ -451,13 +451,15 @@ def analysis_overview(a: Archive, currency: str = "TRY", benchmark: str | None =
     dec = [i["decomposition"] for i in items]
     sel = [d["selection"] for d in dec if d["selection"] is not None]
     wgt = [d["weighting"] for d in dec if d["weighting"] is not None]
+    # Tek varlıklı portföylerde model yok; "1'de 1." sayılmasınlar diye yalnızca karşılaştırılanlar.
+    compared = [i for i in items if i["models"]]
     return a.base() | {
         "currency": currency, "benchmark": bench, "items": items, "models": summary, "failed": failed,
-        "firms": {"portfolios": len(items),
+        "firms": {"portfolios": len(items), "compared": len(compared),
                   "selection_positive": sum(x > 0 for x in sel) / len(sel) if sel else None,
                   "weighting_positive": sum(x > 0 for x in wgt) / len(wgt) if wgt else None,
-                  "beat_all_models_sharpe": sum(i["firm_rank_by_sharpe"] == 1 for i in items) / len(items)
-                  if items else None},
+                  "beat_all_models_sharpe": sum(i["firm_rank_by_sharpe"] == 1 for i in compared) / len(compared)
+                  if compared else None},
         "note": T("Modeller yalnızca revizyon tarihinden önceki fiyatları görür."),
     }
 

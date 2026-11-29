@@ -5,9 +5,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.2] — 2026-11-29
+
 ### Added
 - `/api/sitemap.xml` (also served as `/sitemap.xml`): every public page and model portfolio in TR/EN/DE with
   hreflang alternates, for search engines.
+
+### Fixed
+- `/api/analysis` → `firms.beat_all_models_sharpe` now counts only portfolios that have models to compare against.
+  Single-holding portfolios (e.g. one-ETF portfolios) were counted as "rank 1 of 1", which inflated the share
+  (live archive: 34% → 17%). New field `firms.compared` gives the denominator.
 
 ## [0.7.1] — 2026-11-29
 
@@ -133,7 +140,8 @@ All notable changes to this project are documented here. The format follows
 - 24 portfolio models on skfolio, Riskfolio-Lib and PyPortfolioOpt behind one interface.
 - Walk-forward backtests, CLI (`list`, `weights`, `backtest`), Streamlit UI, CI.
 
-[Unreleased]: https://github.com/ozanbayhan/portfolio-models/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/ozanbayhan/portfolio-models/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/ozanbayhan/portfolio-models/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/ozanbayhan/portfolio-models/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/ozanbayhan/portfolio-models/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/ozanbayhan/portfolio-models/compare/v0.6.0...v0.6.1
