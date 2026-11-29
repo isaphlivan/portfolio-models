@@ -39,6 +39,7 @@ KIND_NAMES = {v: k for k, v in KIND_MAP.items()}
 BENCHMARKS = {
     "BIST100": ("yahoo", "XU100.IS"),
     "S&P 500": ("yahoo", "^GSPC"),
+    "MSCI ACWI": ("yahoo", "ACWI"),  # küresel hisse (iShares MSCI ACWI ETF)
     "DAX": ("yahoo", "^GDAXI"),
     "Gram altın": ("gold", None),
     "USD": ("cash", "USD"),
@@ -62,6 +63,21 @@ CATEGORIES = {
 }
 
 NOTE_MAX = 280  # kısa, kendi cümlemiz: raporların metni kopyalanmaz (telif)
+
+AUTO = "auto"
+
+
+def auto_benchmark(cfg: dict) -> str:
+    """Portföye uygun kıyas: Türkiye hisseleri → BIST100, diğerleri → MSCI ACWI (küresel hisse)."""
+    hs = (cfg.get("revisions") or [{}])[-1].get("holdings") or []
+    if "turkey_equity" in (cfg.get("categories") or []) or (hs and all(h.get("kind") == "bist" for h in hs)):
+        return "BIST100"
+    return "MSCI ACWI"
+
+
+def resolve_benchmark(b: str | None, cfg: dict) -> str | None:
+    return auto_benchmark(cfg) if b == AUTO else b
+
 
 WINDOWS = {"1G": 1, "1H": 7, "1A": 30, "3A": 91, "YB": "ytd", "1Y": 365}
 

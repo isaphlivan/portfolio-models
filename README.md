@@ -7,7 +7,9 @@
 Compare Markowitz, risk parity, HRP, CVaR, Black-Litterman and more on the same data, backtest them walk-forward,
 track your real portfolio with transactions and dividends, and read plain-language commentary on every result.
 
+[![Research site](https://img.shields.io/badge/research%20site-live-1c224f)](https://portfolio.orbitcashflow.com)
 [![Live demo](https://img.shields.io/badge/demo-live-4F46E5?logo=streamlit&logoColor=white)](https://portfolio-models.streamlit.app)
+[![GitHub stars](https://img.shields.io/github/stars/ozanbayhan/portfolio-models?style=social)](https://github.com/ozanbayhan/portfolio-models/stargazers)
 [![CI](https://github.com/ozanbayhan/portfolio-models/actions/workflows/ci.yml/badge.svg)](https://github.com/ozanbayhan/portfolio-models/actions/workflows/ci.yml)
 [![Docker](https://img.shields.io/badge/docker-ghcr.io-2496ED?logo=docker&logoColor=white)](https://github.com/ozanbayhan/portfolio-models/pkgs/container/portfolio-models)
 [![Python](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
@@ -16,7 +18,7 @@ track your real portfolio with transactions and dividends, and read plain-langua
 
 **English** · [Türkçe](README.tr.md) · [Deutsch](README.de.md)
 
-[**Try the live demo →**](https://portfolio-models.streamlit.app) &nbsp;·&nbsp; [**Model portfolio archive →**](https://portfolio.orbitcashflow.com) &nbsp;·&nbsp; [Documentation](https://ozanbayhan.github.io/portfolio-models) &nbsp;·&nbsp; [Self-hosting](#-self-hosting)
+[**Open the research site →**](https://portfolio.orbitcashflow.com) &nbsp;·&nbsp; [Streamlit demo](https://portfolio-models.streamlit.app) &nbsp;·&nbsp; [Documentation](https://ozanbayhan.github.io/portfolio-models) &nbsp;·&nbsp; [Self-hosting](#-self-hosting)
 
 <img src="docs/assets/demo.gif" alt="Demo: sample portfolio, benchmarks vs inflation, 24 models, efficient frontier, commentary and backtest" width="900">
 
@@ -35,6 +37,42 @@ mislead you.
 It is also a **private portfolio tracker** you can run on your own machine or server: positions, dated transactions,
 dividends, deposits and withdrawals, multi-currency cash, money-weighted (XIRR) and time-weighted (TWR) returns,
 and inflation-adjusted comparisons against BIST100, USD and gold.
+
+## 🔬 A research platform, not just a tool
+
+**[portfolio.orbitcashflow.com](https://portfolio.orbitcashflow.com)** runs this project as a free, open research site:
+an archive of model portfolios that brokers, robo-advisors and asset managers publish openly (US, Germany, Spain,
+Canada, Turkey…) plus portfolios shared by the community — each one measured daily and **tested against 8 optimisation
+models on the same assets**: did the firm pick well, did it weight well, would a min-variance or HRP portfolio have done
+better? Simple and professional modes, TRY/USD/EUR, rankings, side-by-side comparison and an interactive optimiser.
+
+<p align="center">
+  <img src="docs/assets/research-analysis.jpg" alt="Model analysis: which optimisation method beats the institutions" width="49%">
+  <img src="docs/assets/research-portfolio.jpg" alt="A model portfolio tracked against MSCI ACWI with plain-language summary" width="49%">
+</p>
+
+Use the same engine for your own research — in the browser, from Python, over HTTP or through an AI assistant:
+
+```bash
+# All model portfolios vs. 8 optimisation models, in EUR, against the S&P 500
+curl "https://portfolio.orbitcashflow.com/api/analysis?currency=EUR&benchmark=S%26P%20500"
+
+# Weights of 24 models for any symbols
+curl -X POST https://portfolio.orbitcashflow.com/api/lab/optimize \
+  -H "Content-Type: application/json" \
+  -d '{"bist_symbols": ["THYAO", "ASELS"], "symbols": ["VOO", "GLD"], "start": "2023-01-01"}'
+```
+
+```python
+from portfolio_models import load_prices, to_returns, fit_weights
+from portfolio_models.model_analysis import analyze   # firm vs. models, no look-ahead
+
+returns = to_returns(load_prices(["VOO", "QQQ", "GLD", "TLT"], start="2021-01-01"))
+print(fit_weights(returns, ["hrp", "risk_parity", "min_variance"]))
+```
+
+Everything is MIT-licensed and self-hostable ([`deploy/archive/`](deploy/archive/)). If it helps your work,
+**a ⭐ on GitHub helps others find it** — and [citing it](CITATION.cff) helps even more.
 
 ## ✨ Features
 

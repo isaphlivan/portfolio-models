@@ -867,4 +867,6 @@ CATALOG: dict[str, dict[str, str]] = {
     'Tematik ve megatrend': E('Thematic and megatrends', 'Themen und Megatrends'),
     'Altın ve emtia': E('Gold and commodities', 'Gold und Rohstoffe'),
     'Tek fonla': E('All-in-one fund', 'Ein-Fonds-Lösung'),
+    "Otomatik (Türkiye: BIST100, diğerleri: MSCI ACWI)": E("Automatic (Turkey: BIST100, others: MSCI ACWI)",
+        "Automatisch (Türkei: BIST100, sonst: MSCI ACWI)"),
 }

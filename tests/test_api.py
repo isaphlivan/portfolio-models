@@ -12,7 +12,7 @@ IDX = pd.bdate_range("2025-06-02", "2026-11-20")
 def market(positions, years=1):
     rng = np.random.default_rng(3)
     cols = {t: 100 * np.cumprod(1 + rng.normal(0.0004, s, len(IDX)))
-            for t, s in (("VOO", 0.01), ("QQQ", 0.02), ("GLD", 0.008), ("XU100.IS", 0.015), ("^GSPC", 0.01),
+            for t, s in (("VOO", 0.01), ("QQQ", 0.02), ("GLD", 0.008), ("XU100.IS", 0.015), ("^GSPC", 0.01), ("ACWI", 0.011),
                          ("^GDAXI", 0.012), ("GC=F", 0.009))}
     cols |= {"USDTRY=X": np.linspace(38, 42, len(IDX)), "EURTRY=X": np.linspace(44, 48, len(IDX))}
     cur = {t: "USD" for t in cols} | {"XU100.IS": "TRY", "USDTRY=X": "TRY", "EURTRY=X": "TRY", "^GDAXI": "EUR"}
@@ -82,7 +82,7 @@ def test_detail_and_analysis(client):
     assert keys[0] == "firm" and "hrp" in keys
     cash = next(w for w in a["weights"] if w["asset"] == "Nakit USD")
     assert all(cash[k] == pytest.approx(0.2) for k in keys)  # modeller nakde dokunmaz
-    assert {p["key"] for p in a["paths"]} >= {"firm", "equal_weighted", "BIST100"}
+    assert {p["key"] for p in a["paths"]} >= {"firm", "equal_weighted", "MSCI ACWI"}
     assert a["closest_model"]["key"] in keys
     assert set(a["decomposition"]) == {"selection", "weighting", "total_vs_benchmark"}
     assert "black_litterman" in keys
@@ -128,7 +128,7 @@ def test_analysis_overview(client):
     assert [i["slug"] for i in r["items"]] == ["acme-global-etf", "buyume-sirketi-teknoloji"] and not r["failed"]
     it = r["items"][0]
     assert it["revision"] == "2026-07-01" and 1 <= it["firm_rank_by_sharpe"] <= it["ranked_out_of"]
-    assert {m["key"] for m in it["models"]} >= {"equal_weighted", "hrp"} and "BIST100" not in {m["key"] for m in
+    assert {m["key"] for m in it["models"]} >= {"equal_weighted", "hrp"} and "MSCI ACWI" not in {m["key"] for m in
                                                                                                 it["models"]}
     assert it["best_model"]["sharpe"] == max(m["sharpe"] for m in it["models"] if m["sharpe"] is not None)
     keys = {m["key"] for m in r["models"]}
@@ -140,3 +140,19 @@ def test_analysis_overview(client):
     # tekil analiz aynı önbelleği kullanır, sonuçlar tutarlı
     a = client.get("/api/portfolios/acme-global-etf/analysis?currency=USD").json()
     assert a["closest_model"]["key"] == it["closest_model"]["key"]
+
+
+def test_auto_benchmark(client):
+    from portfolio_models import model_portfolios as mp
+
+    assert mp.auto_benchmark({"revisions": [{"holdings": [{"kind": "bist", "symbol": "THYAO", "weight": 100}]}]}) == \
+        "BIST100"
+    assert mp.auto_benchmark({"categories": ["global_equity"], "revisions": [{"holdings": [
+        {"kind": "yahoo", "symbol": "VOO", "weight": 100}]}]}) == "MSCI ACWI"
+    d = client.get("/api/portfolios/acme-global-etf").json()
+    assert d["benchmark"] == "MSCI ACWI" and d["series"]["benchmark"]
+    assert client.get("/api/portfolios/acme-global-etf?benchmark=BIST100").json()["benchmark"] == "BIST100"
+    ov = client.get("/api/analysis").json()
+    assert {i["benchmark"] for i in ov["items"]} == {"MSCI ACWI"}
+    assert {i["benchmark"] for i in client.get("/api/leaderboard").json()["items"]} == {"MSCI ACWI"}
+    assert client.get("/api/meta").json()["benchmarks"][0]["key"] == "auto"

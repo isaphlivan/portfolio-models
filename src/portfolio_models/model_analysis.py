@@ -421,11 +421,12 @@ def leaderboard(configs: dict[str, dict], prices: pd.DataFrame, benchmark: str |
 
     Pencere verilirse tüm portföyler aynı tarihten başlatılır (adil kıyas); o tarihten sonra başlayanlar dışarıda kalır.
     """
-    from .model_portfolios import window_start
+    from .model_portfolios import resolve_benchmark, window_start
 
-    blabel = bench_label_of(benchmark) if benchmark else None
     rows = []
     for name, cfg in configs.items():
+        bname = resolve_benchmark(benchmark, cfg)  # "auto": portföye göre BIST100 / MSCI ACWI
+        blabel = bench_label_of(bname) if bname else None
         s, _ = index_series(cfg, prices)
         if s.empty:
             continue
@@ -439,7 +440,7 @@ def leaderboard(configs: dict[str, dict], prices: pd.DataFrame, benchmark: str |
             b = prices[blabel].dropna()
             bench = b[b.index >= s.index[0]]
         sc = scorecard(s, bench, cfg, prices, blabel)
-        rows.append({"name": name, "provider": cfg.get("provider"), "country": cfg.get("country"),
+        rows.append({"name": name, "provider": cfg.get("provider"), "country": cfg.get("country"), "benchmark": bname,
                      "updated": cfg["revisions"][-1]["date"], "revisions": len(cfg["revisions"]),
                      "n_assets": len(cfg["revisions"][-1]["holdings"])} | sc)
     return pd.DataFrame(rows).set_index("name") if rows else pd.DataFrame()

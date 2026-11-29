@@ -246,10 +246,13 @@ class Archive:
 
 
 def _benchmark(b: str | None) -> str | None:
+    """None/"none" → kıyas yok; "auto" (varsayılan) → portföye göre BIST100 ya da MSCI ACWI."""
     if b in (None, "", "none"):
         return None
+    if b == mp.AUTO:
+        return mp.AUTO
     if b not in mp.BENCHMARKS:
-        raise ApiError(400, f"benchmark must be one of {', '.join(mp.BENCHMARKS)} or none")
+        raise ApiError(400, f"benchmark must be one of auto, {', '.join(mp.BENCHMARKS)} or none")
     return b
 
 
@@ -294,7 +297,8 @@ def _summary(a: Archive, name: str, cfg: dict, prices: pd.DataFrame) -> dict:
 def meta(a: Archive) -> dict:
     return a.base() | {
         "currencies": list(CURRENCIES),
-        "benchmarks": [{"key": b, "label": display_label(b)} for b in mp.BENCHMARKS],
+        "benchmarks": [{"key": mp.AUTO, "label": T("Otomatik (Türkiye: BIST100, diğerleri: MSCI ACWI)")}]
+                      + [{"key": b, "label": display_label(b)} for b in mp.BENCHMARKS],
         "rankings": [{"key": k, "label": T(lbl), "help": T(hlp), "higher_is_better": ma.RANKINGS[k][1],
                       "field": ma.RANKINGS[k][0]} for k, (lbl, hlp) in RANKING_TEXT.items()],
         "windows": [{"key": k, "label": T(v)} for k, v in WINDOW_TEXT.items()],
@@ -318,7 +322,7 @@ def portfolios(a: Archive, currency: str = "TRY", source: str | None = None, cat
 
 
 def leaderboard(a: Archive, by: str = "risk_adjusted", window: str = "since_inception", currency: str = "TRY",
-                benchmark: str | None = "BIST100", source: str | None = None, category: str | None = None) -> dict:
+                benchmark: str | None = "auto", source: str | None = None, category: str | None = None) -> dict:
     if by not in ma.RANKINGS:
         raise ApiError(400, f"by must be one of {', '.join(ma.RANKINGS)}")
     if window not in WINDOWS:
@@ -331,7 +335,7 @@ def leaderboard(a: Archive, by: str = "risk_adjusted", window: str = "since_ince
     for i, (name, r) in enumerate(lb.iterrows(), 1):
         rows.append({
             "rank": i if pd.notna(r.get(field)) else None, "slug": a.slug_of(name), "name": name,
-            "provider": r["provider"], "country": r["country"], "updated": r["updated"],
+            "provider": r["provider"], "country": r["country"], "updated": r["updated"], "benchmark": r.get("benchmark"),
             "source": a.configs[name].get("source", "institution"), "categories": a.configs[name].get("categories") or [],
             "revision_count": int(r["revisions"]), "asset_count": int(r["n_assets"]), "since": r["since"],
             "value": r.get(field),
@@ -343,11 +347,11 @@ def leaderboard(a: Archive, by: str = "risk_adjusted", window: str = "since_ince
                        "currency": currency, "benchmark": bench, "items": rows}
 
 
-def detail(a: Archive, slug: str, currency: str = "TRY", benchmark: str | None = "BIST100") -> dict:
+def detail(a: Archive, slug: str, currency: str = "TRY", benchmark: str | None = "auto") -> dict:
     name = a.name_of(slug)
     cfg = a.configs[name]
     prices = a.prices(currency)
-    bench = _benchmark(benchmark)
+    bench = mp.resolve_benchmark(_benchmark(benchmark), cfg)
     s, _ = mp.index_series(cfg, prices)
     out = _summary(a, name, cfg, prices)
     out.pop("sparkline")
@@ -381,7 +385,7 @@ def _analyze(a: Archive, name: str, currency: str, bench: str | None, idx: int =
                     lambda: ma.analyze(a.configs[name], a.prices(currency), bench, revision=idx))
 
 
-def analysis_overview(a: Archive, currency: str = "TRY", benchmark: str | None = "BIST100",
+def analysis_overview(a: Archive, currency: str = "TRY", benchmark: str | None = "auto",
                       source: str | None = None, category: str | None = None,
                       slugs: list[str] | str | None = None) -> dict:
     """Tüm model portföylerin optimizasyon analizi tek tabloda, ayrıca model bazında özet.
@@ -393,13 +397,14 @@ def analysis_overview(a: Archive, currency: str = "TRY", benchmark: str | None =
     bench = _benchmark(benchmark)
     items, per_model, failed = [], {}, []
     for name in sorted(_select(a, source, category, slugs)):
+        b = mp.resolve_benchmark(bench, a.configs[name])
         try:
-            res = _analyze(a, name, currency, bench)
+            res = _analyze(a, name, currency, b)
         except Exception as e:  # noqa: BLE001 - bir portföy hesaplanamazsa diğerleri sürsün
             failed.append({"name": name, "error": str(e)})
             continue
         firm = res.scores.get(ma.ACTUAL, {})
-        models = [k for k in res.scores if k not in (ma.ACTUAL, bench)]
+        models = [k for k in res.scores if k not in (ma.ACTUAL, b)]
         rows = [{"key": k, "label": model_label(k), "total": res.scores[k].get("total"),
                  "sharpe": res.scores[k].get("sharpe"), "vol": res.scores[k].get("vol"),
                  "max_dd": res.scores[k].get("max_dd"),
@@ -411,7 +416,8 @@ def analysis_overview(a: Archive, currency: str = "TRY", benchmark: str | None =
         items.append({
             "slug": a.slug_of(name), "name": name, "provider": a.configs[name].get("provider"),
             "source": a.configs[name].get("source", "institution"), "categories": a.configs[name].get("categories") or [],
-            "country": a.configs[name].get("country"), "revision": res.as_of, "since": a.configs[name]["revisions"][0]["date"],
+            "country": a.configs[name].get("country"), "benchmark": b, "revision": res.as_of,
+            "since": a.configs[name]["revisions"][0]["date"],
             "firm": {"total": ft, "sharpe": fs, "vol": firm.get("vol"), "max_dd": firm.get("max_dd"),
                      "alpha": firm.get("alpha"), "effective_assets": p.eff_n, "diversification_ratio": p.div_ratio,
                      "annual_volatility": p.ann_vol, "top_risk_asset": p.top_risk, "top_risk_share": p.top_risk_share},
@@ -483,11 +489,11 @@ def _chart_payload(res: ma.Analysis, key) -> dict:
     return out
 
 
-def analysis(a: Archive, slug: str, currency: str = "TRY", benchmark: str | None = "BIST100",
+def analysis(a: Archive, slug: str, currency: str = "TRY", benchmark: str | None = "auto",
              revision: str | None = None) -> dict:
     name = a.name_of(slug)
     cfg = a.configs[name]
-    bench = _benchmark(benchmark)
+    bench = mp.resolve_benchmark(_benchmark(benchmark), cfg)
     dates = [r["date"] for r in cfg["revisions"]]
     idx = -1
     if revision:
@@ -524,11 +530,14 @@ def analysis(a: Archive, slug: str, currency: str = "TRY", benchmark: str | None
     }
 
 
-def compare(a: Archive, slugs: list[str], currency: str = "TRY", benchmark: str | None = "BIST100") -> dict:
+def compare(a: Archive, slugs: list[str], currency: str = "TRY", benchmark: str | None = "auto") -> dict:
     if not 1 <= len(slugs) <= 8:
         raise ApiError(400, "Give 1–8 slugs.")
     names = [a.name_of(s) for s in slugs]
     bench = _benchmark(benchmark)
+    if bench == mp.AUTO:
+        autos = {mp.auto_benchmark(a.configs[n]) for n in names}
+        bench = autos.pop() if len(autos) == 1 else "MSCI ACWI"
     comp = mp.compare_models({n: a.configs[n] for n in names}, a.try_prices, a.closes, currency,
                              [bench] if bench else [])
     rows = {r["name"]: r for r in comp.table}
