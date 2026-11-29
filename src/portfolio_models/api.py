@@ -31,6 +31,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from . import community
 from . import model_analysis as ma
 from . import model_portfolios as mp
 from . import store
@@ -139,6 +140,7 @@ class Archive:
         self.refresh_lock = threading.Lock()  # aynı anda tek indirme
         self.configs: dict[str, dict] = {}
         self.slugs: dict[str, str] = {}  # slug -> ad
+        self.owners: dict[str, tuple[str, str]] = {}  # topluluk: görünen ad -> (e-posta, kayıt adı); yanıtlarda yok
         self.example = False
         self.try_prices = pd.DataFrame()
         self.closes = pd.DataFrame()
@@ -148,15 +150,27 @@ class Archive:
         self.cache: dict[tuple, Any] = {}
 
     # Veri yükleme
-    def _load_configs(self) -> tuple[dict[str, dict], dict[str, dict], bool]:
+    def _load_configs(self) -> tuple[dict[str, dict], dict[str, dict], bool, dict]:
         engine = self.engine or _engine()
-        configs = mp.load_all(engine, self.user)
+        configs = {k: v | {"source": "institution"} for k, v in mp.load_all(engine, self.user).items()
+                   if v.get("revisions")}
         funds = {f["name"]: store.load_portfolio(engine, self.user, f["name"], kind="fund_prices") or {}
                  for f in store.list_portfolios(engine, self.user, kind="fund_prices")}
-        configs = {k: v for k, v in configs.items() if v.get("revisions")}
-        if not configs:
-            return mp.examples(), {}, True
-        return configs, funds, False
+        example = not configs
+        if example:
+            configs = {k: v | {"source": "institution"} for k, v in mp.examples().items()}
+            funds = {}
+        owners: dict[str, tuple[str, str]] = {}
+        for email, name, cfg in sorted(store.list_all(engine, mp.STORE_KIND), key=lambda r: (r[1], r[0])):
+            if (email == store._norm(self.user) or not isinstance(cfg, dict) or cfg.get("source") != "community"
+                    or cfg.get("visibility") != "public" or cfg.get("hidden") or not cfg.get("revisions")):
+                continue
+            key, i = f"{name} · {cfg.get('author') or 'Investor'}", 2
+            while key in configs:
+                key, i = f"{name} · {cfg.get('author') or 'Investor'} ({i})", i + 1
+            configs[key] = cfg
+            owners[key] = (email, name)
+        return configs, funds, example, owners
 
     def refresh(self, force: bool = False) -> bool:
         """Arşiv değiştiyse ya da `force` ise fiyatları yeniden çeker. Yenilendiyse True."""
@@ -166,7 +180,7 @@ class Archive:
     def _refresh(self, force: bool) -> bool:
         from .fund_prices import history_series
 
-        configs, funds, example = self._load_configs()
+        configs, funds, example, owners = self._load_configs()
         digest = hashlib.sha256(json.dumps([configs, funds], sort_keys=True, default=str).encode()).hexdigest()
         if not force and digest == self.digest and not self.try_prices.empty:
             return False
@@ -180,7 +194,7 @@ class Archive:
                 s, i = f"{slugify(name)}-{i}", i + 1
             slugs[s] = name
         with self.lock:
-            self.configs, self.slugs, self.example = configs, slugs, example
+            self.configs, self.slugs, self.example, self.owners = configs, slugs, example, owners
             self.try_prices, self.closes = try_prices, closes
             self.digest, self.version = digest, self.version + 1
             self.refreshed_at = datetime.now(timezone.utc)
@@ -239,6 +253,22 @@ def _benchmark(b: str | None) -> str | None:
     return b
 
 
+def _select(a: Archive, source: str | None = None, category: str | None = None,
+            slugs: list[str] | str | None = None) -> dict[str, dict]:
+    """Kaynağa (institution / community), kategoriye ve/veya slug listesine göre portföy alt kümesi."""
+    if source not in (None, "", "all", "institution", "community"):
+        raise ApiError(400, "source must be institution, community or all")
+    if category not in (None, "", "all") and category not in mp.CATEGORIES:
+        raise ApiError(400, f"category must be one of {', '.join(mp.CATEGORIES)}")
+    if isinstance(slugs, str):
+        slugs = [x for x in slugs.split(",") if x]
+    names = {a.name_of(x) for x in slugs} if slugs else None
+    return {n: c for n, c in a.configs.items()
+            if (source in (None, "", "all") or c.get("source", "institution") == source)
+            and (category in (None, "", "all") or category in (c.get("categories") or []))
+            and (names is None or n in names)}
+
+
 def _summary(a: Archive, name: str, cfg: dict, prices: pd.DataFrame) -> dict:
     s, warnings = mp.index_series(cfg, prices)
     m = mp.metrics(s) if not s.empty else {}
@@ -253,6 +283,9 @@ def _summary(a: Archive, name: str, cfg: dict, prices: pd.DataFrame) -> dict:
                     "1y": m.get("1Y"), "since_inception": m.get("total")},
         "annual_return": m.get("annual"), "volatility": m.get("vol"), "max_drawdown": m.get("max_dd"),
         "sharpe": sc.get("sharpe"),
+        "source": cfg.get("source", "institution"), "categories": cfg.get("categories") or [],
+        "author": cfg.get("author") if cfg.get("source") == "community" else None,
+        "description": cfg.get("note") if cfg.get("source") == "community" else None,
         "sparkline": [v for _, v in series_points(last / last.iloc[0] * 100, every=5)] if not last.empty else [],
         "warnings": warnings,
     }
@@ -268,30 +301,38 @@ def meta(a: Archive) -> dict:
         "analysis_models": [{"key": k, "label": T(ma.model_desc(k))} for k in ma.ANALYSIS_MODELS],
         "countries": sorted({c.get("country") for c in a.configs.values() if c.get("country")}),
         "count": len(a.configs),
+        "counts": {src: sum(c.get("source", "institution") == src for c in a.configs.values())
+                   for src in ("institution", "community")},
+        "categories": [{"key": k, "label": T(v),
+                        "count": sum(k in (c.get("categories") or []) for c in a.configs.values())}
+                       for k, v in mp.CATEGORIES.items()],
+        "auth": {"enabled": community.enabled(), "google_client_id": community.client_id()},
         "disclaimer": T(DISCLAIMER),
     }
 
 
-def portfolios(a: Archive, currency: str = "TRY") -> dict:
+def portfolios(a: Archive, currency: str = "TRY", source: str | None = None, category: str | None = None) -> dict:
     prices = a.prices(currency)
-    items = [_summary(a, n, c, prices) for n, c in sorted(a.configs.items())]
-    return a.base() | {"currency": currency, "items": items}
+    items = [_summary(a, n, c, prices) for n, c in sorted(_select(a, source, category).items())]
+    return a.base() | {"currency": currency, "source": source or "all", "category": category or "all", "items": items}
 
 
 def leaderboard(a: Archive, by: str = "risk_adjusted", window: str = "since_inception", currency: str = "TRY",
-                benchmark: str | None = "BIST100") -> dict:
+                benchmark: str | None = "BIST100", source: str | None = None, category: str | None = None) -> dict:
     if by not in ma.RANKINGS:
         raise ApiError(400, f"by must be one of {', '.join(ma.RANKINGS)}")
     if window not in WINDOWS:
         raise ApiError(400, f"window must be one of {', '.join(WINDOWS)}")
     bench = _benchmark(benchmark)
-    lb = ma.rank(ma.leaderboard(a.configs, a.prices(currency), bench, WINDOWS[window]), by)
+    sel = _select(a, source, category)
+    lb = ma.rank(ma.leaderboard(sel, a.prices(currency), bench, WINDOWS[window]), by) if sel else pd.DataFrame()
     field = ma.RANKINGS[by][0]
     rows = []
     for i, (name, r) in enumerate(lb.iterrows(), 1):
         rows.append({
             "rank": i if pd.notna(r.get(field)) else None, "slug": a.slug_of(name), "name": name,
             "provider": r["provider"], "country": r["country"], "updated": r["updated"],
+            "source": a.configs[name].get("source", "institution"), "categories": a.configs[name].get("categories") or [],
             "revision_count": int(r["revisions"]), "asset_count": int(r["n_assets"]), "since": r["since"],
             "value": r.get(field),
             "metrics": {k: r.get(k) for k in ("total", "annual", "vol", "max_dd", "sharpe", "sortino", "alpha", "beta",
@@ -340,7 +381,9 @@ def _analyze(a: Archive, name: str, currency: str, bench: str | None, idx: int =
                     lambda: ma.analyze(a.configs[name], a.prices(currency), bench, revision=idx))
 
 
-def analysis_overview(a: Archive, currency: str = "TRY", benchmark: str | None = "BIST100") -> dict:
+def analysis_overview(a: Archive, currency: str = "TRY", benchmark: str | None = "BIST100",
+                      source: str | None = None, category: str | None = None,
+                      slugs: list[str] | str | None = None) -> dict:
     """Tüm model portföylerin optimizasyon analizi tek tabloda, ayrıca model bazında özet.
 
     Her portföy için son revizyon incelenir; performans ilk revizyondan bugüne (modeller kurumun revizyon
@@ -349,7 +392,7 @@ def analysis_overview(a: Archive, currency: str = "TRY", benchmark: str | None =
     """
     bench = _benchmark(benchmark)
     items, per_model, failed = [], {}, []
-    for name in sorted(a.configs):
+    for name in sorted(_select(a, source, category, slugs)):
         try:
             res = _analyze(a, name, currency, bench)
         except Exception as e:  # noqa: BLE001 - bir portföy hesaplanamazsa diğerleri sürsün
@@ -367,6 +410,7 @@ def analysis_overview(a: Archive, currency: str = "TRY", benchmark: str | None =
         p = res.profiles[ma.ACTUAL]
         items.append({
             "slug": a.slug_of(name), "name": name, "provider": a.configs[name].get("provider"),
+            "source": a.configs[name].get("source", "institution"), "categories": a.configs[name].get("categories") or [],
             "country": a.configs[name].get("country"), "revision": res.as_of, "since": a.configs[name]["revisions"][0]["date"],
             "firm": {"total": ft, "sharpe": fs, "vol": firm.get("vol"), "max_dd": firm.get("max_dd"),
                      "alpha": firm.get("alpha"), "effective_assets": p.eff_n, "diversification_ratio": p.div_ratio,
@@ -658,6 +702,142 @@ def create_app(archive: Archive | None = None, background: bool = True):
 
         return handler
 
+
+    # --- Giriş ve kullanıcı portföyleri ---------------------------------------------------------------------
+    from starlette.concurrency import run_in_threadpool
+
+    def _engine_of():
+        return arc.engine or _engine()
+
+    def _known_symbols() -> set[str]:
+        return set(arc.try_prices.columns)
+
+    def _refresh_soon():
+        threading.Thread(target=lambda: arc.refresh(), daemon=True, name="pm-refresh-now").start()
+
+    def account(fn, write=False, need_user=True):
+        async def handler(request: Request):
+            if write:
+                origin = (request.headers.get("origin") or "").rstrip("/")
+                if origin not in community.allowed_origins():
+                    return JSONResponse({"error": "Origin not allowed."}, status_code=403)
+            body = {}
+            if request.method in ("POST", "PUT", "DELETE"):
+                raw = await request.body()
+                if len(raw) > 20_000:
+                    return JSONResponse({"error": "Request too large."}, status_code=413)
+                if raw:
+                    try:
+                        body = json.loads(raw)
+                        assert isinstance(body, dict)
+                    except Exception:  # noqa: BLE001
+                        return JSONResponse({"error": "Body must be a JSON object."}, status_code=400)
+            email = community.read_session(request.cookies.get(community.COOKIE))
+            if need_user and not email:
+                return JSONResponse({"error": "Sign in first."}, status_code=401)
+            lang = request.query_params.get("lang", "tr")
+
+            def work():
+                set_lang(lang if lang in ("tr", "en", "de") else "tr")
+                return fn(request, email, body)
+
+            try:
+                out = await run_in_threadpool(work)
+            except (community.AuthError, ApiError) as e:
+                return JSONResponse({"error": str(e)}, status_code=e.status)
+            except Exception:  # noqa: BLE001
+                log.exception("account error")
+                return JSONResponse({"error": "Internal error"}, status_code=500)
+            if isinstance(out, JSONResponse):
+                return out
+            resp = JSONResponse(clean(out))
+            resp.headers["Cache-Control"] = "no-store"
+            return resp
+
+        return handler
+
+    def _set_cookie(resp, value, max_age):
+        resp.set_cookie(community.COOKIE, value, max_age=max_age, httponly=True, secure=community.cookie_secure(),
+                        samesite="lax", path="/")
+
+    def _me(email: str) -> dict:
+        eng = _engine_of()
+        prof = community.get_profile(eng, email)
+        return {"display_name": prof.get("display_name"), "is_admin": email in community.admins(),
+                "portfolio_count": len(community.my_configs(eng, email)), "max_portfolios": community.MAX_PER_USER}
+
+    def login(request, email, body):
+        if not community.enabled():
+            raise community.AuthError(503, "Sign-in is not configured.")
+        claims = community.verify_google(str(body.get("credential") or ""))
+        user = claims["email"].lower()
+        community.ensure_profile(_engine_of(), user, claims)
+        resp = JSONResponse(clean({"user": _me(user)}))
+        _set_cookie(resp, community.make_session(user), community.SESSION_DAYS * 86400)
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+
+    def logout(request, email, body):
+        resp = JSONResponse({"ok": True})
+        _set_cookie(resp, "", 0)
+        return resp
+
+    def me(request, email, body):
+        return {"user": _me(email) if email else None}
+
+    def update_me(request, email, body):
+        community.check_rate(email)
+        community.set_display_name(_engine_of(), email, body.get("display_name"))
+        _refresh_soon()
+        return {"user": _me(email)}
+
+    def delete_me(request, email, body):
+        n = community.delete_account(_engine_of(), email)
+        _refresh_soon()
+        resp = JSONResponse({"deleted_portfolios": n})
+        _set_cookie(resp, "", 0)
+        return resp
+
+    def _slug_for(owner_email: str, store_name: str) -> str | None:
+        for key, (e, n) in arc.owners.items():
+            if e == owner_email and n == store_name:
+                return next((sl for sl, nm in arc.slugs.items() if nm == key), None)
+        return None
+
+    def my_list(request, email, body):
+        items = []
+        for name, cfg in sorted(community.my_configs(_engine_of(), email).items()):
+            items.append(community.my_view(name, cfg) | {"slug": _slug_for(email, name)})
+        return {"items": items, "categories": [{"key": k, "label": T(v)} for k, v in mp.CATEGORIES.items()]}
+
+    def my_create(request, email, body):
+        view = community.save_my_portfolio(_engine_of(), email, body, _known_symbols())
+        _refresh_soon()
+        return {"item": view, "note": "Public portfolios appear on the site within a few minutes."}
+
+    def my_update(request, email, body):
+        old = request.path_params["name"]
+        view = community.save_my_portfolio(_engine_of(), email, body | {"name": body.get("name") or old},
+                                           _known_symbols(), old_name=old)
+        _refresh_soon()
+        return {"item": view}
+
+    def my_delete(request, email, body):
+        community.delete_my_portfolio(_engine_of(), email, request.path_params["name"])
+        _refresh_soon()
+        return {"deleted": request.path_params["name"]}
+
+    def admin_hide(request, email, body):
+        if email not in community.admins():
+            raise community.AuthError(403, "Admins only.")
+        key = arc.name_of(str(body.get("slug") or ""))
+        if key not in arc.owners:
+            raise community.AuthError(400, "Only community portfolios can be hidden.")
+        owner, name = arc.owners[key]
+        community.set_hidden(_engine_of(), owner, name, bool(body.get("hidden", True)))
+        _refresh_soon()
+        return {"hidden": bool(body.get("hidden", True)), "slug": body.get("slug")}
+
     def health(request: Request):
         return JSONResponse(clean({"ok": True, "version": app_version, "data_version": arc.version} | arc.base()))
 
@@ -682,11 +862,21 @@ def create_app(archive: Archive | None = None, background: bool = True):
         Route("/api/lab/optimize", lab_endpoint(lab_optimize), methods=["POST"]),
         Route("/api/lab/backtest", lab_endpoint(lab_backtest), methods=["POST"]),
         Route("/api/lab/black-litterman", lab_endpoint(lab_black_litterman), methods=["POST"]),
+        Route("/api/auth/google", account(login, write=True, need_user=False), methods=["POST"]),
+        Route("/api/auth/logout", account(logout, write=True, need_user=False), methods=["POST"]),
+        Route("/api/me", account(me, need_user=False), methods=["GET"]),
+        Route("/api/me/profile", account(update_me, write=True), methods=["PUT"]),
+        Route("/api/me/account", account(delete_me, write=True), methods=["DELETE"]),
+        Route("/api/me/portfolios", account(my_list), methods=["GET"]),
+        Route("/api/me/portfolios", account(my_create, write=True), methods=["POST"]),
+        Route("/api/me/portfolios/{name}", account(my_update, write=True), methods=["PUT"]),
+        Route("/api/me/portfolios/{name}", account(my_delete, write=True), methods=["DELETE"]),
+        Route("/api/admin/hide", account(admin_hide, write=True), methods=["POST"]),
         Route("/api/portfolios/{slug}", endpoint(detail, "slug")),
         Route("/api/portfolios/{slug}/analysis", endpoint(analysis, "slug")),
     ]
     origins = [o.strip() for o in os.environ.get("PM_API_CORS", "*").split(",") if o.strip()]
-    middleware = [Middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"], allow_headers=["*"]),
+    middleware = [Middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["*"]),
                   Middleware(GZipMiddleware, minimum_size=1000)]
 
     def startup():

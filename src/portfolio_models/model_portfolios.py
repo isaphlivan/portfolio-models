@@ -45,6 +45,22 @@ BENCHMARKS = {
     "EUR": ("cash", "EUR"),
 }
 
+# Tematik kategoriler (bir portföy birden çok kategoride olabilir); etiketler locales.py'de çevrilir
+CATEGORIES = {
+    "global_equity": "Küresel hisse",
+    "regional_equity": "Bölge ve ülke hisseleri",
+    "turkey_equity": "Türkiye hisseleri",
+    "balanced": "Dengeli (hisse + tahvil)",
+    "conservative": "Temkinli (tahvil ağırlıklı)",
+    "factor": "Faktör ve akıllı beta",
+    "small_value": "Küçük şirket ve değer",
+    "dividend": "Temettü",
+    "sustainable": "Sürdürülebilir (ESG)",
+    "thematic": "Tematik ve megatrend",
+    "gold_commodities": "Altın ve emtia",
+    "all_in_one": "Tek fonla",
+}
+
 NOTE_MAX = 280  # kısa, kendi cümlemiz: raporların metni kopyalanmaz (telif)
 
 WINDOWS = {"1G": 1, "1H": 7, "1A": 30, "3A": 91, "YB": "ytd", "1Y": 365}

@@ -856,4 +856,15 @@ CATALOG: dict[str, dict[str, str]] = {
     "Black-Litterman (kurumun ima ettiği getiriler + geçmiş veri)": E(
         "Black-Litterman (firm's implied returns + past data)",
         "Black-Litterman (vom Anbieter implizierte Renditen + historische Daten)"),
+    'Küresel hisse': E('Global equity', 'Globale Aktien'),
+    'Bölge ve ülke hisseleri': E('Regional and country equity', 'Regionen- und Länderaktien'),
+    'Türkiye hisseleri': E('Turkish equity', 'Türkische Aktien'),
+    'Dengeli (hisse + tahvil)': E('Balanced (equity + bonds)', 'Ausgewogen (Aktien + Anleihen)'),
+    'Temkinli (tahvil ağırlıklı)': E('Conservative (bond-heavy)', 'Defensiv (anleihenlastig)'),
+    'Faktör ve akıllı beta': E('Factor and smart beta', 'Faktor und Smart Beta'),
+    'Küçük şirket ve değer': E('Small cap and value', 'Nebenwerte und Value'),
+    'Sürdürülebilir (ESG)': E('Sustainable (ESG)', 'Nachhaltig (ESG)'),
+    'Tematik ve megatrend': E('Thematic and megatrends', 'Themen und Megatrends'),
+    'Altın ve emtia': E('Gold and commodities', 'Gold und Rohstoffe'),
+    'Tek fonla': E('All-in-one fund', 'Ein-Fonds-Lösung'),
 }

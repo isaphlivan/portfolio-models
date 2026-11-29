@@ -131,6 +131,20 @@ def list_portfolios(engine: Engine, email: str, kind: str = "portfolio") -> list
         return [dict(r._mapping) for r in conn.execute(q)]
 
 
+def list_all(engine: Engine, kind: str) -> list[tuple[str, str, Any]]:
+    """Tüm kullanıcıların kayıtları: (e-posta, ad, config). Model portföy arşivinin topluluk bölümü için."""
+    t = _t(kind)
+    with engine.connect() as conn:
+        rows = conn.execute(select(t.c.user_email, t.c.name, t.c.config)).all()
+    return [(r.user_email, r.name, json.loads(r.config)) for r in rows]
+
+
+def count(engine: Engine, email: str, kind: str) -> int:
+    t = _t(kind)
+    with engine.connect() as conn:
+        return len(conn.execute(select(t.c.id).where(t.c.user_email == _norm(email))).all())
+
+
 def load_portfolio(engine: Engine, email: str, name: str, kind: str = "portfolio") -> Any | None:
     t = _t(kind)
     q = select(t.c.config).where(t.c.user_email == _norm(email), t.c.name == name)

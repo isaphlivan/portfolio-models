@@ -5,6 +5,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-11-29
+
+### Added
+- **Community portfolios:** sign in with Google (ID token verified server-side, HMAC-signed HttpOnly session cookie,
+  Origin check) and publish your own model portfolios — public or private, up to 20 per user. Performance starts on
+  the day of saving; no back-dating. Admins can hide entries; users can delete their account and data.
+- **Thematic categories** (12, e.g. global equity, balanced, factor, dividend, ESG, gold & commodities, all-in-one)
+  and `source`/`category`/`slugs` filters for the portfolio list, ranking and the all-portfolio analysis.
+
 ## [0.6.1] — 2026-11-26
 
 ### Fixed
@@ -112,7 +121,8 @@ All notable changes to this project are documented here. The format follows
 - 24 portfolio models on skfolio, Riskfolio-Lib and PyPortfolioOpt behind one interface.
 - Walk-forward backtests, CLI (`list`, `weights`, `backtest`), Streamlit UI, CI.
 
-[Unreleased]: https://github.com/ozanbayhan/portfolio-models/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/ozanbayhan/portfolio-models/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/ozanbayhan/portfolio-models/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/ozanbayhan/portfolio-models/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/ozanbayhan/portfolio-models/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/ozanbayhan/portfolio-models/compare/v0.4.0...v0.5.0

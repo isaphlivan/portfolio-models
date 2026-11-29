@@ -61,3 +61,33 @@ The same calculations as the web app's **📊 Model analysis** page, for any sym
 
 At most 25 symbols. Heavy jobs run two at a time (`PM_LAB_CONCURRENCY`); others wait up to 30 s, then get `503`.
 Results are cached per input for the day. A backtest of all 24 models can take one to two minutes.
+
+## Categories, sources and selection
+
+Every model portfolio has `source` (`institution` or `community`) and up to four `categories` (`/api/meta` lists them
+with labels and counts). `/api/portfolios`, `/api/leaderboard` and `/api/analysis` accept `source=` and `category=`;
+`/api/analysis` also accepts `slugs=a,b,c` to analyse a chosen set.
+
+## Accounts and community portfolios
+
+Signed-in users can publish their own model portfolios. Sign-in uses Google: the site obtains a Google ID token
+(Google Identity Services) and posts it to the API, which verifies the signature, audience, issuer, expiry and the
+verified e-mail, then sets an HttpOnly, Secure, SameSite=Lax session cookie signed with HMAC. No password or Google
+access token is stored. Requests that change data must come from an allowed `Origin`.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/auth/google` `{credential}` · `POST /api/auth/logout` | Sign in / out |
+| `GET /api/me` | Current user (`display_name`, `is_admin`, limits) or `null` |
+| `PUT /api/me/profile` `{display_name}` · `DELETE /api/me/account` | Change the public name · delete the account and all portfolios |
+| `GET`/`POST /api/me/portfolios` · `PUT`/`DELETE /api/me/portfolios/{name}` | List, create, edit, delete own portfolios |
+| `POST /api/admin/hide` `{slug, hidden}` | Admins (`PM_ADMIN_EMAILS`) hide a community portfolio |
+
+Rules: at most 20 portfolios per user (`PM_COMMUNITY_MAX_PORTFOLIOS`) and 30 holdings each (BIST stocks, Yahoo
+symbols, gram gold, cash); symbols must have prices; 30 changes per hour. **Performance starts on the day a portfolio
+(or a new allocation) is saved — no back-dating.** Public portfolios appear in the archive within minutes; the owner's
+e-mail is never returned by the API, only the chosen display name.
+
+Settings: `PM_GOOGLE_CLIENT_ID` (OAuth web client; add the site as an authorised JavaScript origin),
+`PM_SESSION_SECRET` (≥ 32 random characters), `PM_SITE_ORIGINS`, `PM_ADMIN_EMAILS`. Without the first two, sign-in
+is off and the archive is read-only.
